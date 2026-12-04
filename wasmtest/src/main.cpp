@@ -172,7 +172,41 @@ void* GetGlobalPointer(uint32_t index) {
 
 } // namespace
 
-int main() {
+// `wasmtest <mod directory> <seconds>` loads one Rust mod and ticks it for
+// that long. Natives are the stubs above and keys are never pressed; the
+// screen reader and the local channel are the real ones.
+int RunMod(const char* directory, const char* seconds) {
+    auto& runtime = rdr2wasm::GetRuntime();
+    if (!runtime.IsValid()) return 1;
+    rdr2wasm::InstallGameBridge(GetNativeAddress, GetGlobalPointer);
+
+    const std::filesystem::path path(directory);
+    rdr2wasm::ModManifest manifest{
+        .name = path.filename().string(),
+        .version = "0",
+        .author = "wasmtest",
+        .description = "Loaded by path",
+        .entrypoint = "main.wasm",
+        .runtime = "wasmtime",
+        .modPath = path,
+        .channel = true,
+    };
+    rdr2wasm::Mod mod(runtime, std::move(manifest),
+                      *rdr2wasm::FindGuestProfile("wasmtime"));
+    if (!mod.LoadEntrypoint()) return 2;
+
+    const ULONGLONG end =
+        GetTickCount64() + std::strtoull(seconds, nullptr, 10) * 1000;
+    while (GetTickCount64() < end) {
+        if (!mod.Tick()) return 3;
+        Sleep(16);
+    }
+    return 0;
+}
+
+int main(int argc, char** argv) {
+    if (argc == 3) return RunMod(argv[1], argv[2]);
+
     auto& runtime = rdr2wasm::GetRuntime();
     if (!runtime.IsValid()) return 1;
 

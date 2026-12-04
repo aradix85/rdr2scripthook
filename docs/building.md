@@ -119,6 +119,11 @@ controller client. To check the real library as well, place
 `RDR2_WASMTEST_NVDA`: the test then speaks and brailles one line and fails if
 NVDA did not accept it.
 
+To run a Rust mod of your own without the game, pass its directory and a
+number of seconds: `wasmtest.exe <mod directory> <seconds>` loads `main.wasm`
+from there and ticks it for that long. Natives are stubs and no key is ever
+pressed, but the screen reader and the local channel are real.
+
 The local channel is verified through its real named pipe from inside the
 test. To try a client in another process, set `RDR2_WASMTEST_CHANNEL_SECONDS`
 to a number: the test then keeps the channel example ticking for that long on
