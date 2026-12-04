@@ -52,6 +52,7 @@ macro.
 
 | Module | API |
 | --- | --- |
+| `channel` | Opt-in local request channel for tools outside the game. |
 | `core` | Game time and current/edge keyboard queries. |
 | `input` | Persistent named bindings, Down/Up events, state and remapping. |
 | `event` | Tick, key-down and key-up callbacks. |
@@ -151,6 +152,50 @@ with it. Without the library every call returns `Error::ClientNotLoaded` and
 the runtime carries on. `Error::Client` carries the client's own status, which
 is what a call returns when NVDA is not running.
 
+## Local channel
+
+A mod can let a tool outside the game ask it questions: a test harness, a
+debugger, a companion program. The sandbox stays closed unless the manifest
+asks for the channel:
+
+```toml
+[permissions]
+channel = true
+```
+
+The host then serves the named pipe
+`\\.\pipe\rdr2scripthook.<mod directory>` to clients on the same machine;
+remote clients are rejected. A client writes one UTF-8 line and reads one
+line back, and may then send the next. What the lines mean is up to the mod.
+
+```rust
+use rdr2_wasm::{channel, event};
+
+channel::open()?;
+event::add_tick_callback(|| {
+    if let Ok(Some(request)) = channel::poll_request() {
+        let _ = channel::reply(&format!("echo {request}"));
+    }
+});
+# Ok::<(), channel::Error>(())
+```
+
+Requests are handed over on the script tick, so the game never waits on the
+pipe. Take one request per tick: the next one can arrive within the same tick,
+and a loop that drains them lets a fast client spend the tick's fuel. A reply
+may not contain a line break. When a client leaves before its
+answer, the request is dropped and a late `reply` returns
+`Error::NoPendingRequest`. Without the permission `open` returns
+`Error::NotPermitted` and no pipe exists.
+
+From Python, a client is three lines:
+
+```python
+with open(r"\\.\pipe\rdr2scripthook.channel-example", "r+b", buffering=0) as pipe:
+    pipe.write(b'{"id":1,"query":"alive"}\n')
+    print(pipe.readline())
+```
+
 ## WebView example
 
 ```rust
@@ -243,7 +288,8 @@ currently limited to 2048 bytes by the Lua guest's host-result pool.
 
 - Keep per-frame work short; every guest export has a fuel budget.
 - Do not expect filesystem, environment, process, or network access. Restricted
-  WASI supplies empty stdin and host-owned stdout/stderr only.
+  WASI supplies empty stdin and host-owned stdout/stderr only. The one way out
+  is the local channel, and only for a mod whose manifest asks for it.
 - Balance cursor references and release focus before hiding interactive UI.
 - Treat native wrappers as unsafe engine calls, even when Rust types compile.
 - Do not retain raw game pointers across frames unless the native contract

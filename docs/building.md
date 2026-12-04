@@ -119,6 +119,11 @@ controller client. To check the real library as well, place
 `RDR2_WASMTEST_NVDA`: the test then speaks and brailles one line and fails if
 NVDA did not accept it.
 
+The local channel is verified through its real named pipe from inside the
+test. To try a client in another process, set `RDR2_WASMTEST_CHANNEL_SECONDS`
+to a number: the test then keeps the channel example ticking for that long on
+`\\.\pipe\rdr2scripthook.channel-example`.
+
 ## Runtime files and diagnostics
 
 Keep the launcher, both DLLs and `mods/` tree in the same output directory.

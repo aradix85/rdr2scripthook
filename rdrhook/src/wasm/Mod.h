@@ -17,6 +17,8 @@ struct ModManifest {
     std::string entrypoint;
     std::string runtime = "wasmtime";
     std::filesystem::path modPath;
+    // [permissions] channel: the mod may open its local request channel.
+    bool channel = false;
 
     bool IsValid() const { return !name.empty() && !entrypoint.empty(); }
 };

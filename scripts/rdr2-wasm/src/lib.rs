@@ -6,6 +6,7 @@
 
 mod ffi;
 
+pub mod channel;
 pub mod core;
 pub mod event;
 pub mod global;

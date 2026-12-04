@@ -11,6 +11,7 @@ add_executable(${PROJECT_NAME}
   ../rdrhook/src/wasm/GuestProfile.cpp
   ../rdrhook/src/wasm/Mod.cpp
   ../rdrhook/src/wasm/Runtime.cpp
+  ../rdrhook/src/channel/Channel.cpp
   ../rdrhook/src/input/InputBindingManager.cpp
   ../rdrhook/src/screenreader/ScreenReader.cpp
 )
@@ -21,6 +22,7 @@ file(TO_CMAKE_PATH "${RDRHOOK_SHARED}/static/mods/dotnet-example" WASM_DOTNET_MO
 file(TO_CMAKE_PATH "${RDRHOOK_SHARED}/static/mods/lua-example" WASM_LUA_MOD_PATH)
 file(TO_CMAKE_PATH "${RDRHOOK_SHARED}/static/mods/frontier-watch" WASM_FRONTIER_WATCH_MOD_PATH)
 file(TO_CMAKE_PATH "${RDRHOOK_SHARED}/static/mods/screen-reader-example" WASM_SCREEN_READER_MOD_PATH)
+file(TO_CMAKE_PATH "${RDRHOOK_SHARED}/static/mods/channel-example" WASM_CHANNEL_MOD_PATH)
 
 target_include_directories(${PROJECT_NAME} PRIVATE
   ../rdrhook/src
@@ -34,6 +36,7 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
   WASM_LUA_MOD_PATH="${WASM_LUA_MOD_PATH}"
   WASM_FRONTIER_WATCH_MOD_PATH="${WASM_FRONTIER_WATCH_MOD_PATH}"
   WASM_SCREEN_READER_MOD_PATH="${WASM_SCREEN_READER_MOD_PATH}"
+  WASM_CHANNEL_MOD_PATH="${WASM_CHANNEL_MOD_PATH}"
   RDR2_WASM_TEST
   UNICODE
   _UNICODE

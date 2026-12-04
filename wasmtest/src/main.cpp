@@ -4,6 +4,8 @@
 #include "input/InputBindingManager.h"
 #include "screenreader/ScreenReader.h"
 
+#include <Windows.h>
+
 #include <cstdlib>
 #include <cstring>
 #include <cstdint>
@@ -12,6 +14,7 @@
 #include <filesystem>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <unordered_set>
 #include <vector>
 
@@ -542,6 +545,74 @@ int main() {
     };
     if (g_screenReaderCalls != expectedCalls) return 71;
     rdr2::screenreader::SetClientForTesting(nullptr);
+
+    // A local client's request line must come back through the guest, and the
+    // pipe must exist only for a mod whose manifest asks for it.
+    const wchar_t channelPipe[] = L"\\\\.\\pipe\\rdr2scripthook.channel-example";
+    const auto openChannelClient = [&channelPipe] {
+        return CreateFileW(channelPipe, GENERIC_READ | GENERIC_WRITE, 0,
+                           nullptr, OPEN_EXISTING, 0, nullptr);
+    };
+    rdr2wasm::ModManifest channelManifest{
+        .name = "Channel smoke test",
+        .version = "1.0.0",
+        .author = "RDR2 Script Hook",
+        .description = "Echoes requests on its local channel",
+        .entrypoint = "main.wasm",
+        .runtime = "wasmtime",
+        .modPath = std::filesystem::path(WASM_CHANNEL_MOD_PATH),
+    };
+    {
+        auto permitted = channelManifest;
+        permitted.channel = true;
+        rdr2wasm::Mod channelMod(runtime, std::move(permitted), *rawProfile);
+        if (!channelMod.LoadEntrypoint()) return 80;
+        const HANDLE client = openChannelClient();
+        if (client == INVALID_HANDLE_VALUE) return 81;
+
+        const std::string_view request = "{\"id\":7,\"query\":\"alive\"}\n";
+        DWORD written = 0;
+        if (!WriteFile(client, request.data(),
+                       static_cast<DWORD>(request.size()), &written,
+                       nullptr)) return 82;
+
+        std::string reply;
+        for (int attempt = 0; attempt < 5000 && !reply.ends_with('\n');
+             ++attempt) {
+            if (!channelMod.Tick()) return 83;
+            DWORD available = 0;
+            PeekNamedPipe(client, nullptr, 0, nullptr, &available, nullptr);
+            if (available == 0) {
+                Sleep(1);
+                continue;
+            }
+            std::string chunk(available, '\0');
+            DWORD read = 0;
+            if (!ReadFile(client, chunk.data(), available, &read, nullptr))
+                return 84;
+            reply.append(chunk, 0, read);
+        }
+        CloseHandle(client);
+        if (reply != "echo {\"id\":7,\"query\":\"alive\"}\n") return 85;
+
+        // Opt-in: keep serving so a client in another process can be tried.
+        if (const char* seconds = std::getenv("RDR2_WASMTEST_CHANNEL_SECONDS")) {
+            const ULONGLONG end =
+                GetTickCount64() + std::strtoull(seconds, nullptr, 10) * 1000;
+            while (GetTickCount64() < end) {
+                if (!channelMod.Tick()) return 88;
+                Sleep(1);
+            }
+        }
+    }
+    {
+        // Unloading the first mod removed the pipe; this one may not open it.
+        rdr2wasm::Mod deniedMod(runtime, std::move(channelManifest),
+                                *rawProfile);
+        if (!deniedMod.LoadEntrypoint()) return 86;
+        const HANDLE client = openChannelClient();
+        if (client != INVALID_HANDLE_VALUE) return 87;
+    }
 
     // Opt-in check against the real library and a running NVDA.
     if (std::getenv("RDR2_WASMTEST_NVDA")) {

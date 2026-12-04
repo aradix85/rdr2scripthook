@@ -52,6 +52,11 @@ bool ModLoader::ParseManifest(const std::filesystem::path& path,
             if (mod.contains("runtime"))
                 out.runtime = toml::find<std::string>(mod, "runtime");
         }
+        if (data.contains("permissions")) {
+            const auto& permissions = toml::find(data, "permissions");
+            if (permissions.contains("channel"))
+                out.channel = toml::find<bool>(permissions, "channel");
+        }
         out.modPath = path.parent_path();
 
         if (!out.IsValid()) {

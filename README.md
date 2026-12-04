@@ -41,6 +41,8 @@ host.
   declared actions.
 - Screen reader output for mods: speech and braille through the NVDA
   controller client.
+- An opt-in local request channel per mod, a named pipe that lets a tool
+  outside the game query a running mod.
 - Structured logging, full-memory minidumps, and a standalone WASM smoke-test
   executable.
 
@@ -180,6 +182,7 @@ and lifecycle example live in [`scripts/lua-wasm`](scripts/lua-wasm).
 | `scripts/rdr2-wasm/` | Rust guest SDK and stable ABI wrappers. |
 | `scripts/example-wasm/` | Rust WebView trainer with an F3 default binding. |
 | `scripts/screen-reader-example/` | Rust mod that speaks and brailles one line through NVDA. |
+| `scripts/channel-example/` | Rust mod that echoes requests on its local channel. |
 | `scripts/javy-wasm/` | JavaScript/Javy trainer with an F4 default binding. |
 | `scripts/dotnet-wasm/` | C# SDK and NativeAOT-LLVM core-module example. |
 | `scripts/lua-wasm/` | Lua artifact synchronization, ABI lock, and example. |

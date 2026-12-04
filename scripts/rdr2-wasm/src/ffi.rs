@@ -49,6 +49,11 @@ unsafe extern "C" {
     pub fn screen_reader_cancel() -> i32;
     pub fn screen_reader_braille(pointer: *const u8, length: i32) -> i32;
 
+    pub fn channel_open() -> i32;
+    pub fn channel_close();
+    pub fn channel_poll(destination: *mut u8, capacity: i32) -> i32;
+    pub fn channel_reply(pointer: *const u8, length: i32) -> i32;
+
     pub fn webview_open(pointer: *const u8, length: i32, width: i32, height: i32) -> i32;
     pub fn webview_close();
     pub fn webview_is_open() -> i32;

@@ -1,0 +1,9 @@
+[mod]
+name = "Channel Example"
+version = "1.0.0"
+author = "RDR2 Script Hook"
+description = "Echoes every request sent to its local channel"
+entrypoint = "main.wasm"
+
+[permissions]
+channel = true

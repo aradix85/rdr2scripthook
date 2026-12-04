@@ -3,6 +3,7 @@
 #include "Logger.h"
 #include "Mod.h"
 #include "Runtime.h"
+#include "channel/Channel.h"
 #include "input/InputBindingManager.h"
 #include "screenreader/ScreenReader.h"
 #ifndef RDR2_WASM_TEST
@@ -21,6 +22,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <mutex>
 #include <string_view>
@@ -40,6 +42,7 @@ constexpr size_t MaxGuestString = 1024 * 1024;
 uint8_t g_keyStates[256]{};
 uint8_t g_previousKeyStates[256]{};
 std::array<std::uint8_t, 256> g_rageKeyStates{};
+std::unordered_map<Mod*, std::unique_ptr<rdr2::channel::Channel>> g_channels;
 #ifndef RDR2_WASM_TEST
 std::optional<std::string> g_pendingWebViewMessage;
 std::mutex g_cursorOwnerMutex;
@@ -635,6 +638,103 @@ wasm_trap_t* HostScreenReaderBraille(void*, wasmtime_caller_t* caller,
     return nullptr;
 }
 
+rdr2::channel::Channel* ChannelOf(void* environment) {
+    const auto found = g_channels.find(static_cast<Mod*>(environment));
+    return found == g_channels.end() ? nullptr : found->second.get();
+}
+
+wasm_trap_t* HostChannelOpen(void* environment, wasmtime_caller_t*,
+                             const wasmtime_val_t*, size_t,
+                             wasmtime_val_t* results, size_t) {
+    auto& mod = *static_cast<Mod*>(environment);
+    if (!mod.Manifest().channel) {
+        SetI32Result(results, rdr2::channel::NotPermitted);
+        return nullptr;
+    }
+    if (g_channels.contains(&mod)) {
+        SetI32Result(results, 0);
+        return nullptr;
+    }
+
+    // The pipe is named after the mod directory, which is stable and unique.
+    auto channel = rdr2::channel::Channel::Open(
+        L"rdr2scripthook." + mod.Manifest().modPath.filename().wstring());
+    if (!channel) {
+        SetI32Result(results, rdr2::channel::OpenFailed);
+        return nullptr;
+    }
+    g_channels.emplace(&mod, std::move(channel));
+    spdlog::info("[WASM:{}] Opened its local channel", mod.Manifest().name);
+    SetI32Result(results, 0);
+    return nullptr;
+}
+
+wasm_trap_t* HostChannelClose(void* environment, wasmtime_caller_t*,
+                              const wasmtime_val_t*, size_t,
+                              wasmtime_val_t*, size_t) {
+    g_channels.erase(static_cast<Mod*>(environment));
+    return nullptr;
+}
+
+// Returns the request's length, copying it only when the buffer is large
+// enough; a request that was not copied is offered again on the next poll.
+wasm_trap_t* HostChannelPoll(void* environment, wasmtime_caller_t* caller,
+                             const wasmtime_val_t* args, size_t,
+                             wasmtime_val_t* results, size_t) {
+    auto* channel = ChannelOf(environment);
+    if (!channel) {
+        SetI32Result(results, rdr2::channel::NotOpen);
+        return nullptr;
+    }
+    const auto request = channel->PeekRequest();
+    if (!request) {
+        SetI32Result(results, rdr2::channel::NoRequest);
+        return nullptr;
+    }
+
+    const size_t length = request->size();
+    const int32_t capacity = args[1].of.i32;
+    if (capacity < 0) {
+        SetI32Result(results, rdr2::channel::InvalidArgument);
+        return nullptr;
+    }
+    if (static_cast<size_t>(capacity) < length) {
+        SetI32Result(results, static_cast<int32_t>(length));
+        return nullptr;
+    }
+
+    GuestMemory memory;
+    uint8_t* destination = nullptr;
+    if (!GetGuestMemory(caller, memory) ||
+        !memory.Range(args[0].of.i32, length, destination)) {
+        SetI32Result(results, rdr2::channel::InvalidArgument);
+        return nullptr;
+    }
+    std::memcpy(destination, request->data(), length);
+    channel->TakeRequest();
+    SetI32Result(results, static_cast<int32_t>(length));
+    return nullptr;
+}
+
+wasm_trap_t* HostChannelReply(void* environment, wasmtime_caller_t* caller,
+                              const wasmtime_val_t* args, size_t,
+                              wasmtime_val_t* results, size_t) {
+    auto* channel = ChannelOf(environment);
+    if (!channel) {
+        SetI32Result(results, rdr2::channel::NotOpen);
+        return nullptr;
+    }
+    bool valid = false;
+    auto text = GuestString(caller, args[0].of.i32, args[1].of.i32, valid);
+    if (!valid || text.find('\n') != std::string_view::npos) {
+        SetI32Result(results, rdr2::channel::InvalidArgument);
+        return nullptr;
+    }
+    SetI32Result(results, channel->Reply(text)
+                              ? 0 : rdr2::channel::NoPendingRequest);
+    return nullptr;
+}
+
 std::string BindingOwnerName(const Mod& mod) {
     std::string directory = mod.Manifest().modPath.filename().string();
     if (directory.empty()) directory = mod.Manifest().name;
@@ -1225,6 +1325,13 @@ bool DefineAll(Mod& mod, wasmtime_linker_t* linker) {
     valid &= Define(linker, mod, "screen_reader_braille",
                     { WASM_I32, WASM_I32 }, { WASM_I32 },
                     HostScreenReaderBraille);
+    valid &= Define(linker, mod, "channel_open", {}, { WASM_I32 },
+                    HostChannelOpen);
+    valid &= Define(linker, mod, "channel_close", {}, {}, HostChannelClose);
+    valid &= Define(linker, mod, "channel_poll", { WASM_I32, WASM_I32 },
+                    { WASM_I32 }, HostChannelPoll);
+    valid &= Define(linker, mod, "channel_reply", { WASM_I32, WASM_I32 },
+                    { WASM_I32 }, HostChannelReply);
 #ifndef RDR2_WASM_TEST
     valid &= Define(linker, mod, "webview_open",
                     { WASM_I32, WASM_I32, WASM_I32, WASM_I32 },
@@ -1295,6 +1402,7 @@ bool DefineAll(Mod& mod, wasmtime_linker_t* linker) {
 
 void ReleaseOwnedResources(Mod& mod) {
     rdr2::input::InputBindingManager::Instance().ReleaseOwner(&mod);
+    g_channels.erase(&mod);
 #ifndef RDR2_WASM_TEST
     ReleaseCursorReferencesOwnedBy(mod);
     if (g_webViewOwner == &mod) {
