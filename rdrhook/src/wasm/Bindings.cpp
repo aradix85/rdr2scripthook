@@ -4,6 +4,7 @@
 #include "Mod.h"
 #include "Runtime.h"
 #include "input/InputBindingManager.h"
+#include "screenreader/ScreenReader.h"
 #ifndef RDR2_WASM_TEST
 #include "input/GameInputHook.h"
 #include "webview/WebViewOverlay.h"
@@ -600,6 +601,40 @@ void SetI32Result(wasmtime_val_t* results, int32_t value) {
     results[0].of.i32 = value;
 }
 
+wasm_trap_t* HostScreenReaderIsRunning(void*, wasmtime_caller_t*,
+                                       const wasmtime_val_t*, size_t,
+                                       wasmtime_val_t* results, size_t) {
+    SetI32Result(results, rdr2::screenreader::IsRunning() ? 1 : 0);
+    return nullptr;
+}
+
+wasm_trap_t* HostScreenReaderSpeak(void*, wasmtime_caller_t* caller,
+                                   const wasmtime_val_t* args, size_t,
+                                   wasmtime_val_t* results, size_t) {
+    bool valid = false;
+    auto text = GuestString(caller, args[0].of.i32, args[1].of.i32, valid);
+    SetI32Result(results, valid ? rdr2::screenreader::Speak(text)
+                                : rdr2::screenreader::InvalidArgument);
+    return nullptr;
+}
+
+wasm_trap_t* HostScreenReaderCancel(void*, wasmtime_caller_t*,
+                                    const wasmtime_val_t*, size_t,
+                                    wasmtime_val_t* results, size_t) {
+    SetI32Result(results, rdr2::screenreader::Cancel());
+    return nullptr;
+}
+
+wasm_trap_t* HostScreenReaderBraille(void*, wasmtime_caller_t* caller,
+                                     const wasmtime_val_t* args, size_t,
+                                     wasmtime_val_t* results, size_t) {
+    bool valid = false;
+    auto text = GuestString(caller, args[0].of.i32, args[1].of.i32, valid);
+    SetI32Result(results, valid ? rdr2::screenreader::Braille(text)
+                                : rdr2::screenreader::InvalidArgument);
+    return nullptr;
+}
+
 std::string BindingOwnerName(const Mod& mod) {
     std::string directory = mod.Manifest().modPath.filename().string();
     if (directory.empty()) directory = mod.Manifest().name;
@@ -1181,6 +1216,15 @@ bool DefineAll(Mod& mod, wasmtime_linker_t* linker) {
                     { WASM_I32 }, HostInputSetBinding);
     valid &= Define(linker, mod, "input_reset_binding", { WASM_I32 },
                     { WASM_I32 }, HostInputResetBinding);
+    valid &= Define(linker, mod, "screen_reader_is_running", {}, { WASM_I32 },
+                    HostScreenReaderIsRunning);
+    valid &= Define(linker, mod, "screen_reader_speak", { WASM_I32, WASM_I32 },
+                    { WASM_I32 }, HostScreenReaderSpeak);
+    valid &= Define(linker, mod, "screen_reader_cancel", {}, { WASM_I32 },
+                    HostScreenReaderCancel);
+    valid &= Define(linker, mod, "screen_reader_braille",
+                    { WASM_I32, WASM_I32 }, { WASM_I32 },
+                    HostScreenReaderBraille);
 #ifndef RDR2_WASM_TEST
     valid &= Define(linker, mod, "webview_open",
                     { WASM_I32, WASM_I32, WASM_I32, WASM_I32 },

@@ -2,14 +2,18 @@
 #include "wasm/Runtime.h"
 #include "wasm/Bindings.h"
 #include "input/InputBindingManager.h"
+#include "screenreader/ScreenReader.h"
 
+#include <cstdlib>
 #include <cstring>
 #include <cstdint>
 #include <algorithm>
 #include <array>
 #include <filesystem>
 #include <iterator>
+#include <string>
 #include <unordered_set>
+#include <vector>
 
 namespace {
 
@@ -135,6 +139,27 @@ uintptr_t GetNativeAddress(uint64_t hash) {
             break;
     }
     return reinterpret_cast<uintptr_t>(&StubNative);
+}
+
+std::vector<std::wstring> g_screenReaderCalls;
+
+unsigned long __stdcall RecordTestIfRunning() {
+    return 0;
+}
+
+unsigned long __stdcall RecordSpeakText(const wchar_t* text) {
+    g_screenReaderCalls.push_back(std::wstring(L"speak:") + text);
+    return 0;
+}
+
+unsigned long __stdcall RecordCancelSpeech() {
+    g_screenReaderCalls.emplace_back(L"cancel");
+    return 0;
+}
+
+unsigned long __stdcall RecordBrailleMessage(const wchar_t* text) {
+    g_screenReaderCalls.push_back(std::wstring(L"braille:") + text);
+    return 0;
 }
 
 void* GetGlobalPointer(uint32_t index) {
@@ -491,5 +516,38 @@ int main() {
     if (!frontierWatchMod.Tick()) return 65;
     rdr2wasm::bindings::SetKeyStateForTesting(0x78, false);
     if (!frontierWatchMod.Tick()) return 66;
+
+    // The guest's UTF-8 must reach the controller client as UTF-16, in order.
+    const rdr2::screenreader::Client recordingClient{
+        RecordTestIfRunning, RecordSpeakText, RecordCancelSpeech,
+        RecordBrailleMessage,
+    };
+    rdr2::screenreader::SetClientForTesting(&recordingClient);
+    rdr2wasm::ModManifest screenReaderManifest{
+        .name = "Screen reader smoke test",
+        .version = "1.0.0",
+        .author = "RDR2 Script Hook",
+        .description = "Speaks and brailles one line through the host",
+        .entrypoint = "main.wasm",
+        .runtime = "wasmtime",
+        .modPath = std::filesystem::path(WASM_SCREEN_READER_MOD_PATH),
+    };
+    rdr2wasm::Mod screenReaderMod(runtime, std::move(screenReaderManifest),
+                                  *rawProfile);
+    if (!screenReaderMod.LoadEntrypoint()) return 70;
+    const std::vector<std::wstring> expectedCalls{
+        L"cancel",
+        L"speak:Screen reader example: café",
+        L"braille:Screen reader example: café",
+    };
+    if (g_screenReaderCalls != expectedCalls) return 71;
+    rdr2::screenreader::SetClientForTesting(nullptr);
+
+    // Opt-in check against the real library and a running NVDA.
+    if (std::getenv("RDR2_WASMTEST_NVDA")) {
+        if (!rdr2::screenreader::IsRunning()) return 72;
+        if (rdr2::screenreader::Speak("wasmtest reached NVDA") != 0) return 73;
+        if (rdr2::screenreader::Braille("wasmtest reached NVDA") != 0) return 74;
+    }
     return 0;
 }

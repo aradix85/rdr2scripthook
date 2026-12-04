@@ -44,6 +44,11 @@ unsafe extern "C" {
     ) -> i32;
     pub fn input_reset_binding(handle: i32) -> i32;
 
+    pub fn screen_reader_is_running() -> i32;
+    pub fn screen_reader_speak(pointer: *const u8, length: i32) -> i32;
+    pub fn screen_reader_cancel() -> i32;
+    pub fn screen_reader_braille(pointer: *const u8, length: i32) -> i32;
+
     pub fn webview_open(pointer: *const u8, length: i32, width: i32, height: i32) -> i32;
     pub fn webview_close();
     pub fn webview_is_open() -> i32;

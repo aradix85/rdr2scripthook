@@ -16,6 +16,7 @@ pub mod metadata;
 pub mod native;
 #[rustfmt::skip]
 pub mod natives;
+pub mod screen_reader;
 pub mod timer;
 pub mod types;
 pub mod vk;

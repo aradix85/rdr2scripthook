@@ -39,6 +39,8 @@ host.
 - A first-class **Script Bindings** section in the game's Controls screen with
   primary/alternate keys, persistence, press/release events, and up to 2048
   declared actions.
+- Screen reader output for mods: speech and braille through the NVDA
+  controller client.
 - Structured logging, full-memory minidumps, and a standalone WASM smoke-test
   executable.
 
@@ -177,6 +179,7 @@ and lifecycle example live in [`scripts/lua-wasm`](scripts/lua-wasm).
 | `rdrhook/` | RAGE integration, WASM host, input system, and WebView renderer. |
 | `scripts/rdr2-wasm/` | Rust guest SDK and stable ABI wrappers. |
 | `scripts/example-wasm/` | Rust WebView trainer with an F3 default binding. |
+| `scripts/screen-reader-example/` | Rust mod that speaks and brailles one line through NVDA. |
 | `scripts/javy-wasm/` | JavaScript/Javy trainer with an F4 default binding. |
 | `scripts/dotnet-wasm/` | C# SDK and NativeAOT-LLVM core-module example. |
 | `scripts/lua-wasm/` | Lua artifact synchronization, ABI lock, and example. |

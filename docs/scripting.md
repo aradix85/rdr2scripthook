@@ -62,6 +62,7 @@ macro.
 | `metadata` | Manifest fields and the current mod path. |
 | `hash` | JOAAT hashing. |
 | `log` | Debug, info, warning and error logging. |
+| `screen_reader` | NVDA speech and braille through the controller client. |
 | `types` | Vector and game-handle aliases. |
 | `vk` | Win32 virtual-key constants. |
 | `webview` | Overlay lifecycle, focus, cursor and JSON messaging. |
@@ -124,6 +125,31 @@ when a future game build cannot be resolved.
 For Javy guests the same host contract is available as
 `RDR2Host.registerBinding`, `unregisterBinding`, `pollBindingEvent`,
 `isBindingDown`, `bindingParameter`, `setBinding`, and `resetBinding`.
+
+## Screen reader
+
+A sandboxed guest cannot load a library, so the host forwards four calls to
+the NVDA controller client: is NVDA running, speak, cancel speech, and show a
+braille message.
+
+```rust
+use rdr2_wasm::screen_reader;
+
+if screen_reader::is_running() {
+    screen_reader::cancel()?;             // replace what is being said
+    screen_reader::speak("Valentine, 200 metres north")?;
+    screen_reader::braille("Valentine, 200 metres north")?;
+}
+# Ok::<(), screen_reader::Error>(())
+```
+
+`speak` queues behind current speech; call `cancel` first to replace it. The
+host loads `nvda/nvdaControllerClient.dll` from beside `rdrhook.dll` on first
+use. The library is not bundled: take the x64 build from the controller client
+package NV Access publishes with each NVDA release, and keep its licence text
+with it. Without the library every call returns `Error::ClientNotLoaded` and
+the runtime carries on. `Error::Client` carries the client's own status, which
+is what a call returns when NVDA is not running.
 
 ## WebView example
 

@@ -113,6 +113,12 @@ the Lua lifecycle, import allowlists, and repeated ticks.
 Graphics interop and live RAGE hooks still require in-game testing on both
 Direct3D 12 and Vulkan.
 
+The screen reader calls are verified against a recording stand-in for the
+controller client. To check the real library as well, place
+`nvda/nvdaControllerClient.dll` beside `wasmtest.exe`, start NVDA and set
+`RDR2_WASMTEST_NVDA`: the test then speaks and brailles one line and fails if
+NVDA did not accept it.
+
 ## Runtime files and diagnostics
 
 Keep the launcher, both DLLs and `mods/` tree in the same output directory.

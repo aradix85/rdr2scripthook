@@ -1,0 +1,6 @@
+[mod]
+name = "Screen Reader Example"
+version = "1.0.0"
+author = "RDR2 Script Hook"
+description = "Says one line through NVDA, in speech and in braille, when the mod loads"
+entrypoint = "main.wasm"
