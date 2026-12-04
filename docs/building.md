@@ -122,7 +122,8 @@ NVDA did not accept it.
 To run a Rust mod of your own without the game, pass its directory and a
 number of seconds: `wasmtest.exe <mod directory> <seconds>` loads `main.wasm`
 from there and ticks it for that long. Natives are stubs and no key is ever
-pressed, but the screen reader and the local channel are real.
+pressed, but the local channel is real. Speech goes to a silent stand-in
+unless `RDR2_WASMTEST_NVDA` is set.
 
 The local channel is verified through its real named pipe from inside the
 test. To try a client in another process, set `RDR2_WASMTEST_CHANNEL_SECONDS`

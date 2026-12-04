@@ -174,11 +174,19 @@ void* GetGlobalPointer(uint32_t index) {
 
 // `wasmtest <mod directory> <seconds>` loads one Rust mod and ticks it for
 // that long. Natives are the stubs above and keys are never pressed; the
-// screen reader and the local channel are the real ones.
+// local channel is the real one. Speech goes to a silent stand-in unless
+// RDR2_WASMTEST_NVDA asks for the real screen reader.
 int RunMod(const char* directory, const char* seconds) {
     auto& runtime = rdr2wasm::GetRuntime();
     if (!runtime.IsValid()) return 1;
     rdr2wasm::InstallGameBridge(GetNativeAddress, GetGlobalPointer);
+    static const rdr2::screenreader::Client silentClient{
+        RecordTestIfRunning, RecordSpeakText, RecordCancelSpeech,
+        RecordBrailleMessage,
+    };
+    if (!std::getenv("RDR2_WASMTEST_NVDA")) {
+        rdr2::screenreader::SetClientForTesting(&silentClient);
+    }
 
     const std::filesystem::path path(directory);
     rdr2wasm::ModManifest manifest{
