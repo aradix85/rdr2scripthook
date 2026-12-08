@@ -19,6 +19,9 @@ struct ModManifest {
     std::filesystem::path modPath;
     // [permissions] channel: the mod may open its local request channel.
     bool channel = false;
+    // When the entrypoint file was last written as it was loaded; a later
+    // write makes the loader load the mod again.
+    std::filesystem::file_time_type entrypointWritten{};
 
     bool IsValid() const { return !name.empty() && !entrypoint.empty(); }
 };

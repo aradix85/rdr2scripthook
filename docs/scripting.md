@@ -296,3 +296,7 @@ currently limited to 2048 bytes by the Lua guest's host-result pool.
   explicitly guarantees their lifetime.
 - Use JSON messages as complete values; the host does not expose partial
   payloads.
+- A mod whose entrypoint file is written while the game runs is loaded again
+  about a second later: the old instance gets its shutdown call and releases
+  what it owned, then the new file is loaded. Keep state that must outlive a
+  reload outside the mod.

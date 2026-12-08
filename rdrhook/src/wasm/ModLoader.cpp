@@ -2,6 +2,9 @@
 
 #include "Logger.h"
 
+#include <chrono>
+#include <system_error>
+
 #include <toml.hpp>
 
 namespace rdr2wasm {
@@ -80,6 +83,9 @@ bool ModLoader::ParseManifest(const std::filesystem::path& path,
 bool ModLoader::LoadOneMod(const std::filesystem::path& modDirectory) {
     ModManifest manifest;
     if (!ParseManifest(modDirectory / "mod.toml", manifest)) return false;
+    std::error_code error;
+    manifest.entrypointWritten = std::filesystem::last_write_time(
+        manifest.modPath / manifest.entrypoint, error);
 
     spdlog::info("[WASM] Loading {} v{} by {}", manifest.name,
                  manifest.version, manifest.author);
@@ -117,6 +123,32 @@ int ModLoader::LoadAllMods() {
 
 void ModLoader::TickAll() {
     for (auto& mod : m_mods) mod->Tick();
+    if (--m_ticksUntilCheck > 0) return;
+    m_ticksUntilCheck = TicksBetweenChecks;
+    ReloadChanged();
+}
+
+// Loads again the first mod whose entrypoint was written since it was loaded,
+// once the write is a second old so a copy in progress is not read half. The
+// old instance is shut down and releases what it owned first.
+void ModLoader::ReloadChanged() {
+    using namespace std::chrono_literals;
+    const auto settled = std::filesystem::file_time_type::clock::now() - 1s;
+    for (auto mod = m_mods.begin(); mod != m_mods.end(); ++mod) {
+        const auto& manifest = (*mod)->Manifest();
+        std::error_code error;
+        const auto written = std::filesystem::last_write_time(
+            manifest.modPath / manifest.entrypoint, error);
+        if (error || written == manifest.entrypointWritten || written > settled)
+            continue;
+
+        const auto directory = manifest.modPath;
+        spdlog::info("[WASM] {} changed on disk; loading it again", manifest.name);
+        m_mods.erase(mod);
+        if (!LoadOneMod(directory))
+            spdlog::error("[WASM] Could not load {} again", directory.string());
+        return;
+    }
 }
 
 void ModLoader::OnKeyDownAll(uint32_t key) {
